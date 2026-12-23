@@ -1,0 +1,42 @@
+name: Keep Secure Tailscale Cloud RDP Running
+
+on:
+  workflow_run:
+    workflows:
+      - Secure Tailscale Cloud RDP
+    types:
+      - completed
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  restart:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restart RDP workflow if none is active
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          active_run_count="$(
+            gh run list \
+              --repo "$GITHUB_REPOSITORY" \
+              --workflow "Secure Tailscale Cloud RDP" \
+              --limit 20 \
+              --json status \
+              --jq '[.[] | select(.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending" or .status == "requested")] | length'
+          )"
+
+          if [ "$active_run_count" -ne 0 ]; then
+            echo "A Secure Tailscale Cloud RDP run is already active."
+            exit 0
+          fi
+
+          echo "No active RDP run found; starting one."
+          gh workflow run "Secure Tailscale Cloud RDP" \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref "Pc"
